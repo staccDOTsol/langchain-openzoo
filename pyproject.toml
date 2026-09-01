@@ -1,0 +1,27 @@
+[project]
+name = "langchain-openzoo"
+version = "0.1.0"
+description = "LangChain integration for OpenZoo - OpenAI-compatible inference with no signup"
+readme = "README.md"
+authors = [{name = "staccDOTsol", email = "jarettrsdunn@gmail.com"}]
+license = "MIT"
+requires-python = ">=3.10"
+classifiers = []
+dependencies = [
+    "langchain-openai>=0.2",
+    "langchain-core>=0.3",
+]
+
+[project.urls]
+Homepage = "https://openzoo.fun"
+Issues = "https://github.com/staccDOTsol/langchain-openzoo/issues"
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["langchain_openzoo*"]
+
+[dependency-groups]
+dev = ["pytest"]
