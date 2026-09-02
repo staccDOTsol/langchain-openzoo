@@ -1,7 +1,7 @@
 [project]
 name = "langchain-openzoo"
-version = "0.1.0"
-description = "LangChain integration for OpenZoo - OpenAI-compatible inference with no signup"
+version = "0.2.0"
+description = "LangChain integration for OpenZoo - pay-per-call OpenAI-compatible inference through the local npx openzoo x402 proxy, no account or API key"
 readme = "README.md"
 authors = [{name = "staccDOTsol", email = "jarettrsdunn@gmail.com"}]
 license = "MIT"
