@@ -1,6 +1,6 @@
 [project]
 name = "langchain-openzoo"
-version = "0.4.0"
+version = "0.3.1"
 description = "LangChain integration for aichat.fyi (formerly OpenZoo) and Holosol SuperRPC (https://rpc.holosol.xyz): free micro-PoW AI, HOLOSOL_API_KEY hs_* prepaid/trial keys, and 14-chain RPC helpers."
 readme = "README.md"
 authors = [{name = "staccDOTsol", email = "jarettrsdunn@gmail.com"}]

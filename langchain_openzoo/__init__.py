@@ -15,7 +15,7 @@ from langchain_openzoo.holosol import (
     solana_rpc_call,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "ChatAichat",

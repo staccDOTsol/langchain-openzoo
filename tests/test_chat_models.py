@@ -249,7 +249,7 @@ def test_holosol_api_key_skips_pow_and_rpc_defaults(monkeypatch):
     from langchain_openzoo import holosol as holosol_mod
 
     holosol_mod._reset_trial_cache()
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.3.1"
     assert DEFAULT_SOLANA_RPC_URL == "https://rpc.holosol.xyz"
     assert FALLBACK_SOLANA_RPC_URL == "https://api.mainnet-beta.solana.com"
     assert DEFAULT_EVM_RPC_TEMPLATE == "https://holosol.xyz/evm/{chain}"
@@ -322,3 +322,38 @@ def test_import_and_resolve_make_zero_network_calls():
     with mock.patch.object(urllib.request, "urlopen", side_effect=AssertionError("network call on import")):
         importlib.reload(holosol_mod)
         assert holosol_mod.resolve_solana_rpc_url() == "https://rpc.holosol.xyz"
+
+
+def test_sticky_public_fallback_zero_repeat_402s(monkeypatch):
+    import urllib.error
+    from unittest import mock
+
+    from langchain_openzoo import DEFAULT_SOLANA_RPC_URL, solana_rpc_call
+    from langchain_openzoo import holosol as holosol_mod
+
+    holosol_mod._reset_trial_cache()
+    monkeypatch.delenv("SOLANA_RPC_URL", raising=False)
+    monkeypatch.delenv("HOLOSOL_API_KEY", raising=False)
+
+    hits: list[str] = []
+
+    def fake_post(url, payload, *, timeout=15.0):
+        hits.append(url)
+        if url == DEFAULT_SOLANA_RPC_URL:
+            raise urllib.error.HTTPError(url, 402, "Payment Required", {}, None)
+        return 700001
+
+    with (
+        mock.patch.object(holosol_mod, "_jsonrpc_post", side_effect=fake_post),
+        mock.patch.object(holosol_mod, "claim_holosol_trial_key", return_value=None) as claim_mock,
+    ):
+        assert solana_rpc_call("getSlot", fallback_url="https://api.mainnet-beta.solana.com") == 700001
+        assert holosol_mod.is_sticky_public_fallback_active() is True
+        assert claim_mock.call_count == 1
+
+        # Call 2 and Call 3 make 0 fetches to rpc.holosol.xyz or /api/trial-key
+        hits.clear()
+        assert solana_rpc_call("getSlot", fallback_url="https://api.mainnet-beta.solana.com") == 700001
+        assert solana_rpc_call("getSlot", fallback_url="https://api.mainnet-beta.solana.com") == 700001
+        assert hits == ["https://api.mainnet-beta.solana.com", "https://api.mainnet-beta.solana.com"]
+        assert claim_mock.call_count == 1

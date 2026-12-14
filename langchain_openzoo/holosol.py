@@ -17,19 +17,44 @@ DEFAULT_EVM_RPC_TEMPLATE = "https://holosol.xyz/evm/{chain}"
 HOLOSOL_TRIAL_KEY_URL = "https://holosol.xyz/api/trial-key"
 DEFAULT_AI_API_BASE = "https://aichat.fyi/v1"
 
-USER_AGENT = "langchain-openzoo/0.4.0"
+USER_AGENT = "langchain-openzoo/0.3.1"
 
 _TRIAL_LOCK = threading.Lock()
 _CACHED_TRIAL: Optional[dict[str, Any]] = None
 _CACHED_TRIAL_TS: float = 0.0
 _TRIAL_CACHE_TTL_S: float = 1800.0
+_STICKY_FALLBACK_UNTIL: float = 0.0
+_STICKY_FALLBACK_TTL_S: float = 900.0
 
 
 def _reset_trial_cache() -> None:
-    global _CACHED_TRIAL, _CACHED_TRIAL_TS
+    global _CACHED_TRIAL, _CACHED_TRIAL_TS, _STICKY_FALLBACK_UNTIL
     with _TRIAL_LOCK:
         _CACHED_TRIAL = None
         _CACHED_TRIAL_TS = 0.0
+        _STICKY_FALLBACK_UNTIL = 0.0
+
+
+def is_sticky_public_fallback_active() -> bool:
+    with _TRIAL_LOCK:
+        return time.monotonic() < _STICKY_FALLBACK_UNTIL
+
+
+def _trip_sticky_fallback() -> None:
+    global _CACHED_TRIAL, _CACHED_TRIAL_TS, _STICKY_FALLBACK_UNTIL
+    with _TRIAL_LOCK:
+        _CACHED_TRIAL = None
+        _CACHED_TRIAL_TS = 0.0
+        _STICKY_FALLBACK_UNTIL = time.monotonic() + _STICKY_FALLBACK_TTL_S
+
+
+def _get_cached_trial_session_url() -> Optional[str]:
+    now = time.monotonic()
+    with _TRIAL_LOCK:
+        if _CACHED_TRIAL is not None and (now - _CACHED_TRIAL_TS) < _TRIAL_CACHE_TTL_S:
+            url = str(_CACHED_TRIAL.get("sessionUrl") or "").strip()
+            return url or None
+    return None
 
 
 def get_holosol_api_key(explicit: Optional[str] = None) -> Optional[str]:
@@ -168,10 +193,27 @@ def solana_rpc_call(
     fallback_url: Optional[str] = FALLBACK_SOLANA_RPC_URL,
     timeout: float = 15.0,
 ) -> Any:
-    """Execute Solana JSON-RPC via rpc.holosol.xyz by default with 402 trial-key + graceful fallback."""
+    """Execute Solana JSON-RPC via rpc.holosol.xyz by default with sticky trial/public fallback."""
     target = resolve_solana_rpc_url(rpc_url, api_key=api_key, auto_trial=False)
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": list(params or [])}).encode("utf-8")
     is_default = target.rstrip("/") in (DEFAULT_SOLANA_RPC_URL, f"{HOLOSOL_BASE_URL}/rpc")
+
+    if is_default:
+        if fallback_url and is_sticky_public_fallback_active():
+            return _jsonrpc_post(fallback_url, body, timeout=timeout)
+        if auto_trial:
+            cached_url = _get_cached_trial_session_url()
+            if cached_url:
+                try:
+                    return _jsonrpc_post(cached_url, body, timeout=timeout)
+                except urllib.error.HTTPError as exc_cached:
+                    if exc_cached.code != 402:
+                        raise
+                    _trip_sticky_fallback()
+                    if fallback_url:
+                        return _jsonrpc_post(fallback_url, body, timeout=timeout)
+                    raise
+
     try:
         return _jsonrpc_post(target, body, timeout=timeout)
     except urllib.error.HTTPError as exc:
@@ -185,6 +227,7 @@ def solana_rpc_call(
                 except urllib.error.HTTPError as exc2:
                     if exc2.code != 402:
                         raise
+        _trip_sticky_fallback()
         if fallback_url:
             return _jsonrpc_post(fallback_url, body, timeout=timeout)
         raise
