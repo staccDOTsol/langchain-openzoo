@@ -1,7 +1,7 @@
-"""LangChain integration for OpenZoo."""
+"""LangChain integration for aichat.fyi (formerly OpenZoo)."""
 
-from langchain_openzoo.chat_models import ChatOpenZoo
+from langchain_openzoo.chat_models import ChatAichat, ChatOpenZoo
 
-__version__ = "0.1.0"
+__version__ = "0.3.0"
 
-__all__ = ["ChatOpenZoo", "__version__"]
+__all__ = ["ChatAichat", "ChatOpenZoo", "__version__"]

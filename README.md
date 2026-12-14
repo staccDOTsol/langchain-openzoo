@@ -1,50 +1,70 @@
 # langchain-openzoo
 
-[LangChain](https://python.langchain.com/) integration for [OpenZoo](https://openzoo.fun) — pay-per-call, OpenAI-compatible inference. The key-free path is the **local x402-paying proxy**: `npx openzoo` listens on `http://localhost:8402/v1` and pays for each call on chain from a local burner wallet. No account, no API key.
+[LangChain](https://python.langchain.com/) integration for [aichat.fyi](https://aichat.fyi), the OpenAI-compatible gateway over the [Qwencoin](https://github.com/staccDOTsol/qwencoin) model fleet. No account and no API key: each free call solves a small SHA-256 proof of work.
+
+OpenZoo (openzoo.fun) is retired. This package now targets aichat.fyi; `ChatOpenZoo` still imports and is the same class as `ChatAichat`.
 
 ## Installation
 
 ```bash
 pip install -U langchain-openzoo
-npx openzoo            # OpenAI-compatible endpoint on http://localhost:8402/v1
-npx openzoo address    # the burner wallet to fund (USDC on Solana or Base)
-```
-
-`ChatOpenZoo` defaults to the local proxy. The proxy ignores the API key, so the placeholder `sk-openzoo` is sent when none is configured.
-
-### Hosted gateway
-
-`https://api.openzoo.fun/v1` answers HTTP 402 unless the caller pays x402 (which a plain client cannot do) or presents an OpenZoo subscription key (`ozk_live_...`). If you hold one:
-
-```bash
-export OPENZOO_API_BASE=https://api.openzoo.fun/v1   # alias: OPENZOO_BASE_URL
-export OPENZOO_API_KEY=ozk_live_...
 ```
 
 ## Chat model
 
-`ChatOpenZoo` is a thin subclass of `ChatOpenAI` pointed at `http://localhost:8402/v1`. Everything `ChatOpenAI` supports (streaming, tool calling, structured output, async) works the same way.
-
 ```python
-from langchain_openzoo import ChatOpenZoo
+from langchain_openzoo import ChatAichat
 
-llm = ChatOpenZoo(model="z-ai/glm-5.3-flash")
-llm.invoke("Sing about zebras")   # the proxy pays for this call from its wallet
+llm = ChatAichat()                     # model="aichat-auto", https://aichat.fyi/v1
+llm.invoke("Sing about zebras")
 ```
 
-With parameters:
+`ChatAichat` is a thin subclass of `ChatOpenAI`. Streaming, tool calling, structured output and async work the same way.
+
+## How calls are paid
+
+| Rail | How | Limit |
+| - | - | - |
+| Free micro-PoW (default) | No key set. Each call gets `GET /v1/pow-challenge`, solves `sha256("<challenge>:<nonce>")` to the requested leading zero bits, and sends `X-Qwencoin-Work: <challenge>:<nonce>`. Stamps are single use; a 402 carrying a fresh challenge is retried once. | 512 output tokens per call |
+| Prepaid key | `AICHAT_API_KEY=qwc_...` (fund via `POST https://aichat.fyi/v1/credits/fund`) | up to 4096 tokens, metered |
+| Delegation token | `AICHAT_API_KEY=qwd1.<payload>.<sig>` (mint via `POST https://aichat.fyi/v1/delegations`) | budget set by the token |
+| Local node | `AICHAT_API_BASE=http://127.0.0.1:8089/v1` with `qwencoin run` | $0, your hardware |
+
+A paid credential skips the PoW. `ChatAichat(free_pow=False)` turns the solver off entirely.
 
 ```python
-llm = ChatOpenZoo(
-    model="z-ai/glm-5.3-flash",
+llm = ChatAichat(
+    model="staccs/Qwen3.5-9B-Ablit-Qwencoin-GGUF",
     temperature=0.2,
     max_tokens=512,
-    # base_url="https://api.openzoo.fun/v1",  # hosted gateway - needs a subscription key
-    # api_key="ozk_live_...",
+    # api_key="qwc_...",                     # paid turns
+    # base_url="http://127.0.0.1:8089/v1",   # local qwencoin run
 )
 ```
 
-Browse the model catalog (free to read) at `http://localhost:8402/v1/models` or [https://api.openzoo.fun/v1/models](https://api.openzoo.fun/v1/models) — model ids look like `z-ai/glm-5.3-flash`.
+Run a model locally for $0:
+
+```bash
+uvx --from git+https://github.com/staccDOTsol/qwencoin qwencoin run staccs/Qwen3.5-9B-Ablit-Qwencoin-GGUF
+```
+
+## Models
+
+`aichat-auto` routes to the fastest model with a live worker. The catalog is free to read at [https://aichat.fyi/v1/models](https://aichat.fyi/v1/models); ids look like `staccs/Qwen3.5-9B-Ablit-Qwencoin-GGUF`.
+
+## Environment
+
+| Variable | Meaning |
+| - | - |
+| `AICHAT_API_KEY` | `qwc_...`, `qwd1....` or `L402 <macaroon>:<preimage>`. Unset means free PoW. |
+| `AICHAT_API_BASE` | Base URL, default `https://aichat.fyi/v1`. |
+| `OPENZOO_API_KEY`, `OPENZOO_API_BASE`, `OPENZOO_BASE_URL` | Legacy aliases, still read. |
+
+## Upgrading from 0.2
+
+- Default endpoint moved from the `npx openzoo` proxy (`localhost:8402`) to `https://aichat.fyi/v1`.
+- Default model is `aichat-auto` (was `z-ai/glm-5.3-flash`, an OpenZoo id).
+- `ozk_live_...` OpenZoo subscription keys no longer work; use `qwc_...` or the free PoW.
 
 ## Development
 
@@ -54,4 +74,4 @@ pip install -e . pytest
 pytest
 ```
 
-The tests only cover instantiation and configuration — no network calls are made.
+Tests use a mock gateway; no network calls are made.

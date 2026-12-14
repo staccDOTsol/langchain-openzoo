@@ -1,97 +1,114 @@
-"""OpenZoo chat models."""
+"""aichat.fyi chat models (formerly OpenZoo)."""
 
-from typing import Optional
+from typing import Any, Optional
 
 from langchain_core.utils import from_env, secret_from_env
 from langchain_openai import ChatOpenAI
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 
-# The local `npx openzoo` proxy: OpenAI-compatible, pays each call over x402
-# from a local burner wallet, ignores the API key. This is the key-free path.
-DEFAULT_API_BASE = "http://localhost:8402/v1"
-# The hosted gateway answers 402 unless the caller pays x402 or presents an
-# OpenZoo subscription key (``ozk_live_...``).
-HOSTED_API_BASE = "https://api.openzoo.fun/v1"
-DEFAULT_API_KEY = "sk-openzoo"
+from langchain_openzoo.pow import AsyncPowClient, PowClient
+
+# aichat.fyi hosted gateway: OpenAI-compatible /v1/chat/completions and
+# /v1/models. Free turns pay with a SHA-256 micro-PoW stamp (X-Qwencoin-Work,
+# <=512 output tokens); paid turns send a prepaid ``qwc_...`` key, a ``qwd1.``
+# delegation token or an L402 credential as the API key.
+DEFAULT_API_BASE = "https://aichat.fyi/v1"
+# Local ``qwencoin run`` node, $0 and unmetered.
+LOCAL_API_BASE = "http://127.0.0.1:8089/v1"
+# Placeholder sent when no key is set; the gateway then uses the free PoW rail.
+DEFAULT_API_KEY = "sk-aichat-free"
+# Router alias: the gateway picks the fastest model with a live worker.
+DEFAULT_MODEL = "aichat-auto"
 
 
-class ChatOpenZoo(ChatOpenAI):
-    """OpenZoo chat model integration.
+class ChatAichat(ChatOpenAI):
+    """aichat.fyi chat model integration.
 
-    OpenZoo (https://openzoo.fun) is pay-per-call, OpenAI-compatible inference.
-    The key-free path is the local proxy: ``npx openzoo`` listens on
-    ``http://localhost:8402/v1`` and pays for each call over x402 from a local
-    burner wallet (fund it with USDC on Solana or Base: ``npx openzoo address``).
-    No account, no API key - the proxy ignores the key, so ``sk-openzoo`` is
-    sent as a placeholder.
-
-    The hosted gateway ``https://api.openzoo.fun/v1`` answers HTTP 402 unless
-    the caller pays x402 or presents an OpenZoo subscription key
-    (``ozk_live_...``).
+    aichat.fyi (https://aichat.fyi) is an OpenAI-compatible gateway over the
+    Qwencoin model fleet. No account is needed: with no key set, each call
+    fetches ``GET /v1/pow-challenge``, solves a small SHA-256 proof of work
+    and sends it as ``X-Qwencoin-Work`` (free tier, up to 512 output tokens).
 
     Setup:
-        Install ``langchain-openzoo`` and start the proxy:
-
         .. code-block:: bash
 
             pip install -U langchain-openzoo
-            npx openzoo
 
-        Optionally set ``OPENZOO_API_BASE`` (alias: ``OPENZOO_BASE_URL``) to
-        point at the hosted gateway and ``OPENZOO_API_KEY`` to your
-        ``ozk_live_...`` subscription key.
+        Optional: ``AICHAT_API_KEY`` set to a prepaid ``qwc_...`` key or a
+        ``qwd1.`` delegation token for paid turns (up to 4096 tokens), and
+        ``AICHAT_API_BASE`` to point at another gateway or a local
+        ``qwencoin run`` node (``http://127.0.0.1:8089/v1``).
 
     Instantiate:
         .. code-block:: python
 
-            from langchain_openzoo import ChatOpenZoo
+            from langchain_openzoo import ChatAichat
 
-            llm = ChatOpenZoo(model="z-ai/glm-5.3-flash")
+            llm = ChatAichat()  # model="aichat-auto"
 
     Invoke:
         .. code-block:: python
 
             llm.invoke("Sing about zebras")
 
-    The model catalog is free to read at ``<base>/models`` (also at
-    https://api.openzoo.fun/v1/models) - model ids look like
-    ``z-ai/glm-5.3-flash``.
+    The model catalog is free to read at ``https://aichat.fyi/v1/models``;
+    ids look like ``staccs/Qwen3.5-9B-Ablit-Qwencoin-GGUF``.
     """
 
-    model_name: str = Field(alias="model", default="z-ai/glm-5.3-flash")
-    """Model name to use, e.g. ``z-ai/glm-5.3-flash``."""
+    model_name: str = Field(alias="model", default=DEFAULT_MODEL)
+    """Model id, e.g. ``aichat-auto`` or ``staccs/Qwen3.5-9B-Ablit-Qwencoin-GGUF``."""
 
     openai_api_key: Optional[SecretStr] = Field(
         alias="api_key",
-        default_factory=secret_from_env("OPENZOO_API_KEY", default=DEFAULT_API_KEY),
+        default_factory=secret_from_env(
+            ["AICHAT_API_KEY", "OPENZOO_API_KEY"], default=DEFAULT_API_KEY
+        ),
     )
-    """OpenZoo API key. The local proxy ignores it, so it defaults to the
-    ``OPENZOO_API_KEY`` environment variable or the placeholder ``sk-openzoo``.
-    Set it to an ``ozk_live_...`` subscription key when targeting the hosted
-    gateway."""
+    """API key. Unset means the free PoW rail. Set ``AICHAT_API_KEY`` (legacy
+    alias ``OPENZOO_API_KEY``) to a ``qwc_...`` prepaid key, a ``qwd1.``
+    delegation token or an ``L402 <macaroon>:<preimage>`` credential to pay."""
 
     openai_api_base: Optional[str] = Field(
         alias="base_url",
         default_factory=from_env(
-            ["OPENZOO_API_BASE", "OPENZOO_BASE_URL"], default=DEFAULT_API_BASE
+            ["AICHAT_API_BASE", "OPENZOO_API_BASE", "OPENZOO_BASE_URL"],
+            default=DEFAULT_API_BASE,
         ),
     )
-    """Base URL for API requests. Defaults to the ``OPENZOO_API_BASE``
-    environment variable (alias ``OPENZOO_BASE_URL``) or the local
-    ``npx openzoo`` proxy ``http://localhost:8402/v1``. Point it at
-    ``https://api.openzoo.fun/v1`` only with a subscription key."""
+    """Base URL. Defaults to ``AICHAT_API_BASE`` (legacy aliases
+    ``OPENZOO_API_BASE``, ``OPENZOO_BASE_URL``) or ``https://aichat.fyi/v1``."""
+
+    free_pow: bool = True
+    """Solve the gateway's micro-PoW for unpaid calls. Ignored when the key is
+    a paid credential or a custom ``http_client`` is passed."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _install_pow_clients(cls, values: Any) -> Any:
+        if not isinstance(values, dict) or values.get("free_pow") is False:
+            return values
+        if values.get("http_client") is None:
+            values["http_client"] = PowClient()
+        if values.get("http_async_client") is None:
+            values["http_async_client"] = AsyncPowClient()
+        return values
 
     @property
     def _llm_type(self) -> str:
         """Return type of chat model."""
-        return "openzoo-chat"
+        return "aichat-chat"
 
     @property
     def lc_secrets(self) -> dict[str, str]:
         """Map constructor arg names to secret env var names."""
-        return {"openai_api_key": "OPENZOO_API_KEY"}
+        return {"openai_api_key": "AICHAT_API_KEY"}
 
     @classmethod
     def get_lc_namespace(cls) -> list[str]:
         """Get the namespace of the langchain object."""
         return ["langchain_openzoo", "chat_models"]
+
+
+# Back-compat: existing code imports ChatOpenZoo. openzoo.fun is retired, so
+# it is now the same aichat.fyi client.
+ChatOpenZoo = ChatAichat
