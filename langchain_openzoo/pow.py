@@ -25,7 +25,7 @@ from openai import DefaultAsyncHttpxClient, DefaultHttpxClient
 httpx: Any = importlib.import_module(DefaultHttpxClient.__bases__[0].__module__.split(".")[0])
 
 POW_HEADER = "X-Qwencoin-Work"
-PAID_PREFIXES = ("qwc_", "qwd1.", "l402 ", "lsat ", "l402-elysium ")
+PAID_PREFIXES = ("hs_", "qwc_", "qwd1.", "l402 ", "lsat ", "l402-elysium ")
 MAX_BITS = 28
 
 

@@ -26,7 +26,7 @@ llm.invoke("Sing about zebras")
 | Rail | How | Limit |
 | - | - | - |
 | Free micro-PoW (default) | No key set. Each call gets `GET /v1/pow-challenge`, solves `sha256("<challenge>:<nonce>")` to the requested leading zero bits, and sends `X-Qwencoin-Work: <challenge>:<nonce>`. Stamps are single use; a 402 carrying a fresh challenge is retried once. | 512 output tokens per call |
-| Prepaid key | `AICHAT_API_KEY=qwc_...` (fund via `POST https://aichat.fyi/v1/credits/fund`) | up to 4096 tokens, metered |
+| Prepaid key | `HOLOSOL_API_KEY=hs_...` (`https://holosol.xyz/pricing`) or `AICHAT_API_KEY=qwc_...` | up to 4096 tokens, metered |
 | Delegation token | `AICHAT_API_KEY=qwd1.<payload>.<sig>` (mint via `POST https://aichat.fyi/v1/delegations`) | budget set by the token |
 | Local node | `AICHAT_API_BASE=http://127.0.0.1:8089/v1` with `qwencoin run` | $0, your hardware |
 
@@ -56,7 +56,9 @@ uvx --from git+https://github.com/staccDOTsol/qwencoin qwencoin run staccs/Qwen3
 
 | Variable | Meaning |
 | - | - |
-| `AICHAT_API_KEY` | `qwc_...`, `qwd1....` or `L402 <macaroon>:<preimage>`. Unset means free PoW. |
+| `HOLOSOL_API_KEY` | Universal `hs_...` prepaid or free starter trial key (`POST https://holosol.xyz/api/trial-key`), works across `aichat.fyi/v1` and `https://holosol.xyz/s/<key>`. |
+| `SOLANA_RPC_URL` | Optional Solana RPC override (defaults to `https://rpc.holosol.xyz`, with auto starter trial-key + graceful `https://api.mainnet-beta.solana.com` fallback). |
+| `AICHAT_API_KEY` | `hs_...`, `qwc_...`, or `qwd1....`. Unset means free PoW. |
 | `AICHAT_API_BASE` | Base URL, default `https://aichat.fyi/v1`. |
 | `OPENZOO_API_KEY`, `OPENZOO_API_BASE`, `OPENZOO_BASE_URL` | Legacy aliases, still read. |
 

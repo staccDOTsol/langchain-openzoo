@@ -61,12 +61,12 @@ class ChatAichat(ChatOpenAI):
     openai_api_key: Optional[SecretStr] = Field(
         alias="api_key",
         default_factory=secret_from_env(
-            ["AICHAT_API_KEY", "OPENZOO_API_KEY"], default=DEFAULT_API_KEY
+            ["AICHAT_API_KEY", "HOLOSOL_API_KEY", "OPENZOO_API_KEY"], default=DEFAULT_API_KEY
         ),
     )
-    """API key. Unset means the free PoW rail. Set ``AICHAT_API_KEY`` (legacy
-    alias ``OPENZOO_API_KEY``) to a ``qwc_...`` prepaid key, a ``qwd1.``
-    delegation token or an ``L402 <macaroon>:<preimage>`` credential to pay."""
+    """API key. Unset means the free PoW rail. Set ``AICHAT_API_KEY`` or
+    ``HOLOSOL_API_KEY`` (legacy alias ``OPENZOO_API_KEY``) to an ``hs_...``
+    Holosol prepaid/trial key, a ``qwc_...`` key, or a ``qwd1.`` token."""
 
     openai_api_base: Optional[str] = Field(
         alias="base_url",

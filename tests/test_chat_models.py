@@ -19,6 +19,8 @@ from langchain_openzoo.pow import (
 ENV_VARS = (
     "AICHAT_API_KEY",
     "AICHAT_API_BASE",
+    "HOLOSOL_API_KEY",
+    "SOLANA_RPC_URL",
     "OPENZOO_API_KEY",
     "OPENZOO_BASE_URL",
     "OPENZOO_API_BASE",
@@ -144,7 +146,7 @@ class FakeGateway:
         assert request.url.path == "/v1/chat/completions"
         self.chat_calls.append(request)
         auth = request.headers.get("Authorization", "")
-        if auth.startswith("Bearer qwc_"):
+        if auth.startswith(("Bearer qwc_", "Bearer hs_")):
             return self._ok()
         stamp = request.headers.get("X-Qwencoin-Work", "")
         ch, _, _nonce = stamp.partition(":")
@@ -225,3 +227,98 @@ def test_unsolvable_402_surfaces_payment_error():
     with pytest.raises(Exception) as exc:
         llm.invoke("hi")
     assert "402" in str(exc.value) or "nope" in json.dumps(str(exc.value))
+
+
+def test_holosol_api_key_skips_pow_and_rpc_defaults(monkeypatch):
+    import threading
+    import urllib.error
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from unittest import mock
+
+    from langchain_openzoo import (
+        DEFAULT_AI_API_BASE,
+        DEFAULT_EVM_RPC_TEMPLATE,
+        DEFAULT_SOLANA_RPC_URL,
+        FALLBACK_SOLANA_RPC_URL,
+        HOLOSOL_TRIAL_KEY_URL,
+        __version__,
+        get_holosol_evm_rpc_url,
+        resolve_solana_rpc_url,
+        solana_rpc_call,
+    )
+    from langchain_openzoo import holosol as holosol_mod
+
+    holosol_mod._reset_trial_cache()
+    assert __version__ == "0.4.0"
+    assert DEFAULT_SOLANA_RPC_URL == "https://rpc.holosol.xyz"
+    assert FALLBACK_SOLANA_RPC_URL == "https://api.mainnet-beta.solana.com"
+    assert DEFAULT_EVM_RPC_TEMPLATE == "https://holosol.xyz/evm/{chain}"
+    assert DEFAULT_AI_API_BASE == "https://aichat.fyi/v1"
+    assert HOLOSOL_TRIAL_KEY_URL == "https://holosol.xyz/api/trial-key"
+
+    assert resolve_solana_rpc_url() == "https://rpc.holosol.xyz"
+    assert get_holosol_evm_rpc_url("base") == "https://holosol.xyz/evm/base"
+
+    monkeypatch.setenv("HOLOSOL_API_KEY", "hs_prepaid_456")
+    gw = FakeGateway()
+    llm = ChatAichat(http_client=PowClient(transport=httpx.MockTransport(gw)), max_retries=0)
+    assert llm.openai_api_key.get_secret_value() == "hs_prepaid_456"
+    assert llm.invoke("hi").content == "zebra song"
+    assert "X-Qwencoin-Work" not in gw.chat_calls[0].headers
+    assert gw.issued == []
+    assert resolve_solana_rpc_url() == "https://holosol.xyz/s/hs_prepaid_456"
+    assert get_holosol_evm_rpc_url("base") == "https://holosol.xyz/s/hs_prepaid_456/evm/base"
+
+    monkeypatch.delenv("HOLOSOL_API_KEY", raising=False)
+
+    class _TrialSrv(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def do_POST(self):
+            if self.path == "/api/trial-key":
+                b = json.dumps({"ok": True, "trialKey": "hs_trial_lc", "sessionUrl": f"http://127.0.0.1:{self.server.server_address[1]}/s/hs_trial_lc"}).encode()
+            elif self.path == "/s/hs_trial_lc":
+                b = json.dumps({"jsonrpc": "2.0", "id": 1, "result": 481270111}).encode()
+            elif self.path == "/fb":
+                b = json.dumps({"jsonrpc": "2.0", "id": 1, "result": 481270222}).encode()
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _TrialSrv)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        orig = holosol_mod._jsonrpc_post
+
+        def fake(url, payload, *, timeout=15.0):
+            if url == DEFAULT_SOLANA_RPC_URL:
+                raise urllib.error.HTTPError(url, 402, "Payment Required", {}, None)
+            return orig(url, payload, timeout=timeout)
+
+        with mock.patch.object(holosol_mod, "_jsonrpc_post", side_effect=fake):
+            assert solana_rpc_call("getSlot", trial_url=f"http://127.0.0.1:{srv.server_address[1]}/api/trial-key", fallback_url=f"http://127.0.0.1:{srv.server_address[1]}/fb") == 481270111
+            holosol_mod._reset_trial_cache()
+            assert solana_rpc_call("getSlot", trial_url=f"http://127.0.0.1:{srv.server_address[1]}/missing", fallback_url=f"http://127.0.0.1:{srv.server_address[1]}/fb") == 481270222
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_import_and_resolve_make_zero_network_calls():
+    import importlib
+    import urllib.request
+    from unittest import mock
+
+    from langchain_openzoo import holosol as holosol_mod
+
+    with mock.patch.object(urllib.request, "urlopen", side_effect=AssertionError("network call on import")):
+        importlib.reload(holosol_mod)
+        assert holosol_mod.resolve_solana_rpc_url() == "https://rpc.holosol.xyz"

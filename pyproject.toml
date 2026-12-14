@@ -1,7 +1,7 @@
 [project]
 name = "langchain-openzoo"
-version = "0.3.0"
-description = "LangChain integration for aichat.fyi (formerly OpenZoo): OpenAI-compatible Qwencoin models, free via micro-PoW, no account or API key"
+version = "0.4.0"
+description = "LangChain integration for aichat.fyi (formerly OpenZoo) and Holosol SuperRPC (https://rpc.holosol.xyz): free micro-PoW AI, HOLOSOL_API_KEY hs_* prepaid/trial keys, and 14-chain RPC helpers."
 readme = "README.md"
 authors = [{name = "staccDOTsol", email = "jarettrsdunn@gmail.com"}]
 license = "MIT"
@@ -15,6 +15,8 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://aichat.fyi"
+SuperRPC = "https://rpc.holosol.xyz"
+Pricing = "https://holosol.xyz/pricing"
 Source = "https://github.com/staccDOTsol/langchain-openzoo"
 Issues = "https://github.com/staccDOTsol/langchain-openzoo/issues"
 
