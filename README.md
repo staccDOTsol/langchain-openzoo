@@ -1,3 +1,9 @@
+<a href="https://fullstacc.fun"><img src="https://fullstacc.fun/hero.svg" alt="FullStacc Radio — Night Shift 24/7. Listen live." width="100%"></a>
+
+▶ **[Listen live — FullStacc Radio 24/7](https://fullstacc.fun)** · [Embed the player](https://fullstacc.fun/embed) · [Stream URL](https://fullstacc.fun/stream)
+
+---
+
 # langchain-openzoo
 
 [LangChain](https://python.langchain.com/) integration for [aichat.fyi](https://aichat.fyi), the OpenAI-compatible gateway over the [Qwencoin](https://github.com/staccDOTsol/qwencoin) model fleet. No account and no API key: each free call solves a small SHA-256 proof of work.
